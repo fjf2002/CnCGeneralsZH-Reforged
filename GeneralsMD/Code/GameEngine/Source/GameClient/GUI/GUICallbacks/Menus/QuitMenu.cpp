@@ -836,7 +836,9 @@ WindowMsgHandledType QuitMenuSystem( GameWindow *window, UnsignedInt msg,
       }
 			else if( controlID == buttonExit )
 			{
-        quitConfirmationWindow = QuitMessageBoxYesNo(TheGameText->fetch("GUI:QuitPopupTitle"), TheGameText->fetch("GUI:QuitPopupMessage"),/*quitCallback*/exitQuitMenu,noExitQuitMenu);
+				// the game is left at once, without a Yes/No box, as the main menu's Exit: in a skirmish and
+				// in a network game alike
+				exitQuitMenu();
 			}  // end if
 			else if( controlID == buttonReturn )
 			{
@@ -862,10 +864,8 @@ WindowMsgHandledType QuitMenuSystem( GameWindow *window, UnsignedInt msg,
 			{
 				if ( TheGameLogic->isInMultiplayerGame() )
 				{
-					// we really want to surrender; it loses the match, so No is lit and Enter answers No
-					quitConfirmationWindow = MessageBoxYesNo(TheGameText->fetch("GUI:SurrenderConfirmationTitle"),
-																			TheGameText->fetch("GUI:SurrenderConfirmation"),
-																			/*quitCallback*/surrenderQuitMenu,noExitQuitMenu, MSG_BOX_NO);
+					// surrender at once, without a Yes/No box, as Exit does
+					surrenderQuitMenu();
 				}
 				else
 				{
