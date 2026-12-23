@@ -353,7 +353,7 @@ static void pressDeed( Int deed )
 	if (isHeld())
 		return;
 	if (deed == DEED_QUIT)
-		QuitMessageBoxYesNo( TheGameText->fetch( "GUI:MainMenuExitTitle" ), TheGameText->fetch( "GUI:MainMenuExitMessage" ), quitGame, NULL );
+		quitGame();		// at once, without a Yes/No box, as the main menu's Exit
 	else if (deed == DEED_EDITOR)
 		MainMenuOpenWorldBuilder();
 	else if (deed == DEED_CREDITS)

@@ -836,6 +836,11 @@ WindowMsgHandledType QuitMenuSystem( GameWindow *window, UnsignedInt msg,
       }
 			else if( controlID == buttonExit )
 			{
+				// a skirmish leaves at once, without a Yes/No box, as the main menu's Exit; a network game
+				// still asks, since leaving it hands the side over to the others
+				if( TheGameLogic->isInSkirmishGame() )
+					exitQuitMenu();
+				else
         quitConfirmationWindow = QuitMessageBoxYesNo(TheGameText->fetch("GUI:QuitPopupTitle"), TheGameText->fetch("GUI:QuitPopupMessage"),/*quitCallback*/exitQuitMenu,noExitQuitMenu);
 			}  // end if
 			else if( controlID == buttonReturn )

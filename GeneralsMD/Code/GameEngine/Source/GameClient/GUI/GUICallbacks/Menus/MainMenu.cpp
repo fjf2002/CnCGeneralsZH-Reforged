@@ -721,9 +721,9 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 			}
 			else if( control == buttonExit )
 			{
-				// every game asks first, windowed or not, with keys of its own (QuitMenu's "EXIT?" is
-				// about leaving a match)
-				QuitMessageBoxYesNo(TheGameText->fetch("GUI:MainMenuExitTitle"), TheGameText->fetch("GUI:MainMenuExitMessage"), quitCallback, NULL);
+				// Exit quits at once, without a Yes/No box first (QuitMenu's "EXIT?" is about leaving
+				// a match and still asks)
+				quitCallback();
 			}  // end else if
 
 			break;
