@@ -1,0 +1,44 @@
+# Builds the Windows x64 game with MSVC on every push to fjf-main, so a change made and tested on macOS
+# or Linux that breaks the Windows build fails here the same day. Only the build:
+# no ctest, no GPU tests and no replay CRCs, which need game data and a desktop session (windows-ci.ps1
+# on a real machine does those). The art add-ons are left out (ZHR_NO_ADDONS), the build does not need
+# them. GeneralsMD\Run, the exe and everything beside it, is kept as an artifact for 14 days.
+
+name: Windows build
+
+on:
+  push:
+    branches: [fjf-main]
+    paths:
+      - 'GeneralsMD/Code/**'
+      - 'build.bat'
+      - '.github/workflows/windows-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  x64:
+    name: Windows x64
+    # Pinned: build.bat asks for the "Visual Studio 17 2022" generator, which a newer image may not carry.
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      ZHR_NO_ADDONS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Release
+        shell: cmd
+        run: call build.bat Release
+      - name: Keep the game folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: generals-windows-x64
+          path: GeneralsMD/Run/
+          retention-days: 14
+          if-no-files-found: error
