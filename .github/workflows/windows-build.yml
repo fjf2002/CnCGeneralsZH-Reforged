@@ -1,7 +1,7 @@
 # Builds the Windows x64 game with MSVC on every push to fjf-main, so a change made and tested on macOS
-# or Linux that breaks the Windows build fails here the same day. Only the build:
-# no ctest, no GPU tests and no replay CRCs, which need game data and a desktop session (windows-ci.ps1
-# on a real machine does those). The art add-ons are left out (ZHR_NO_ADDONS), the build does not need
+# or Linux that breaks the Windows build fails here the same day. The build and ctest, without the sound,
+# video and GPU tests and without the replay CRCs, which need game data and a desktop session
+# (windows-ci.ps1 on a real machine does those). The art add-ons are left out (ZHR_NO_ADDONS), the build does not need
 # them. GeneralsMD\Run, the exe and everything beside it, is kept as an artifact for 14 days.
 
 name: Windows build
@@ -27,7 +27,7 @@ jobs:
     name: Windows x64
     # Pinned: build.bat asks for the "Visual Studio 17 2022" generator, which a newer image may not carry.
     runs-on: windows-2022
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       ZHR_NO_ADDONS: '1'
     steps:
@@ -42,3 +42,11 @@ jobs:
           path: GeneralsMD/Run/
           retention-days: 14
           if-no-files-found: error
+      # After the upload, so a failing test still leaves the game to download. windows-ci.ps1's list in
+      # session 0: no sound card (Miles, Bink) and no Direct3D device (the GPU tests) on a hosted runner.
+      # The tests that read game data skip without ZH_GAME_DATA.
+      - name: ctest
+        shell: pwsh
+        run: |
+          $exclude = 'test_milesaudiomanager|miles_smoke|test_miles_miniaudio|test_binkvideo|bink_smoke|dx9_smoke|dx9_smoke_msaa|test_dx11device'
+          ctest --test-dir build64 -C Release -j $env:NUMBER_OF_PROCESSORS --timeout 900 --output-on-failure -E $exclude
