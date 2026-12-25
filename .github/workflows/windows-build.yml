@@ -32,6 +32,19 @@ jobs:
       ZHR_NO_ADDONS: '1'
     steps:
       - uses: actions/checkout@v4
+      # The downloads, before build.bat, which then finds them in place. A dropped connection (zlib.net
+      # once ended a run at its first file) is tried again, twice, from an empty download folder, since
+      # vendor.ps1 takes a file already there as fetched and an interrupted one would stay.
+      - name: Fetch the third-party sources
+        shell: powershell
+        run: |
+          for ($try = 1; $try -le 3; $try++) {
+            try { & ./GeneralsMD/Code/Tools/vendor.ps1; exit 0 }
+            catch { Write-Host "vendor.ps1 failed (attempt $try of 3): $_" }
+            Remove-Item -Recurse -Force (Join-Path $env:TEMP 'zhr-vendor') -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 30
+          }
+          exit 1
       - name: Build Release
         shell: cmd
         run: call build.bat Release
