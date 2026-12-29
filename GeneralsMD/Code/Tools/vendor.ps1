@@ -25,6 +25,16 @@ $work = Join-Path $env:TEMP 'zhr-vendor'
 
 function Step($message) { Write-Host "[vendor] $message" }
 
+# Windows' own tar (bsdtar, since 10 1803), named by its path: with Git's folders on the PATH, as on
+# GitHub's runners, plain "tar" can be GNU tar, which takes C:\... for host:file and waits on a remote
+# connection (a CI fetch hung 20 minutes unpacking mbedTLS), and which cannot read the zips at all.
+$windowsTar = Join-Path $env:SystemRoot 'System32\tar.exe'
+function Invoke-Tar {
+  $tar = if (Test-Path $windowsTar) { $windowsTar } else { 'tar' }
+  & $tar @args
+  if ($LASTEXITCODE -ne 0) { throw "tar $($args -join ' ') failed (exit code $LASTEXITCODE)" }
+}
+
 function Get-File($url, $destination) {
   if (Test-Path $destination) { return $destination }
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
@@ -57,7 +67,7 @@ function Expand-Source($archive, $name) {
   New-Item -ItemType Directory -Force -Path $target | Out-Null
   Step "unpacking $name"
   if ($archive -match '\.tar\.(gz|bz2)$') {
-    tar -xf $archive -C $target
+    Invoke-Tar -xf $archive -C $target
   } else {
     Expand-Archive -Path $archive -DestinationPath $target -Force
   }
@@ -219,7 +229,7 @@ function Install-Ngx {
   if (Test-Path $target) { Remove-Item -Recurse -Force $target }
   New-Item -ItemType Directory -Force -Path $target | Out-Null
   Step 'unpacking the NGX SDK'
-  tar -xf $archive -C $target external/ngx-sdk bin/x64/nvngx_dlss.dll bin/x64/nvngx_dlss.license.txt
+  Invoke-Tar -xf $archive -C $target external/ngx-sdk bin/x64/nvngx_dlss.dll bin/x64/nvngx_dlss.license.txt
   # folder by folder, so the committed .gitignore stays
   foreach ($name in @('include', 'lib')) {
     $folder = Join-Path $destination $name
