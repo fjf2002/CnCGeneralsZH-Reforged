@@ -26,7 +26,7 @@
 #include <cmath>
 #include <cstring>
 #include <string>
-#include <strings.h>
+#include "Platform/MSVCCompat.h"	// strcasecmp, which MSVC has no <strings.h> for
 
 namespace {
 
