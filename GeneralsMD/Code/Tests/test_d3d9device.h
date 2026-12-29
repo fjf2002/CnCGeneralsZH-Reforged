@@ -39,6 +39,35 @@ inline void D3D9Test_Set_Identity(D3DMATRIX & matrix)
 	matrix._44 = 1.0f;
 }
 
+// Whether the default Direct3D 9 adapter is Microsoft's own software one (vendor 0x1414: the Basic
+// Render Driver, WARP), which is what a machine with no graphics card, a hosted CI runner among them,
+// draws on.  It is a correct Direct3D 9, but not the one the game was made on: where a card and it
+// disagree in a detail the specification leaves open, a test that takes Direct3D 9 for the answer
+// has to know which of the two it asked.  The adapter's name is written into description, when one
+// is passed, so a test can say what it ran on.
+inline bool D3D9Test_Default_Adapter_Is_Software(char * description = NULL, size_t description_size = 0)
+{
+	if (description != NULL && description_size > 0) {
+		description[0] = '\0';
+	}
+	IDirect3D9 * direct3d = Direct3DCreate9(D3D_SDK_VERSION);
+	if (direct3d == NULL) {
+		return false;
+	}
+	D3DADAPTER_IDENTIFIER9 identifier;
+	memset(&identifier, 0, sizeof(identifier));
+	const bool known = SUCCEEDED(direct3d->GetAdapterIdentifier(D3DADAPTER_DEFAULT, 0, &identifier));
+	direct3d->Release();
+	if (!known) {
+		return false;
+	}
+	if (description != NULL && description_size > 0) {
+		strncpy(description, identifier.Description, description_size - 1);
+		description[description_size - 1] = '\0';
+	}
+	return identifier.VendorId == 0x1414;
+}
+
 class D3D9OffscreenDevice
 {
 public:
