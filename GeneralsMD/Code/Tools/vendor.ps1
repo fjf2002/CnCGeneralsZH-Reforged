@@ -34,7 +34,7 @@ function Get-File($url, $destination) {
   # connection that stalls; Invoke-WebRequest waits on one forever, which held a CI run for 3 hours.
   $partial = "$destination.part"
   Remove-Item -Force $partial -ErrorAction SilentlyContinue
-  $curl = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue
+  $curl = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($curl) {
     & $curl.Source -fsSL --connect-timeout 30 --speed-limit 1024 --speed-time 60 --retry 3 -o $partial $url
     if ($LASTEXITCODE -ne 0) {
