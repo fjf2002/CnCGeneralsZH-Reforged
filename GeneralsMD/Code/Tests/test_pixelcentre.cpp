@@ -419,12 +419,39 @@ TEST(pixelcentre_the_two_runtimes_agree_at_every_sub_pixel_position)
 // compares a float, and where those two disagree is a one pixel band along every alpha tested edge
 // in the frame - which is where the difference that is left lives.  Eight of the sixty-six pipelines
 // a Flash Effect frame builds carry one, and that view is one of the three still outside the margin.
+//
+// The first column a card keeps: column c samples alpha c * 255 / 64, the card rounds that to the
+// eight bit level it would write and keeps it if the level is at least the reference.  No reference
+// in the sweep decides on a half level (see ALPHA_REFERENCES), so the rounding is never a tie here.
+static int rounded_first_kept_column(DWORD reference)
+{
+	for (unsigned column = 0; column < TARGET_SIZE; ++column) {
+		const unsigned level = (column * 255u + TARGET_SIZE / 2) / TARGET_SIZE;
+		if (level >= reference) {
+			return static_cast<int>(column);
+		}
+	}
+	return -1;
+}
+
+// Microsoft's software Direct3D 9, on a machine with no card, compares the alpha as a fraction
+// rather than as the level it writes, and so keeps from one column later at 16, 32, 64 and 96:
+// exactly the float comparison this test is there to catch.  Matching it would put every card
+// a pixel out, so on that adapter the backend is held to what a card does, worked out above, and
+// what Direct3D 9 drew is only reported.
 TEST(pixelcentre_the_two_runtimes_cut_the_same_pixels)
 {
 	TargetLine nine_row;
 	TargetLine nine_column;
 	TargetLine eleven_row;
 	TargetLine eleven_column;
+
+	char adapter[512];
+	const bool software = D3D9Test_Default_Adapter_Is_Software(adapter, sizeof(adapter));
+	if (software) {
+		printf("  Direct3D 9 runs on %s, Microsoft's software adapter: the backend is held to the\n"
+			"  rounded alpha a card compares, and Direct3D 9's own cut is only reported\n", adapter);
+	}
 
 	for (unsigned index = 0; index < ALPHA_REFERENCE_COUNT; ++index) {
 		AlphaTestReference = ALPHA_REFERENCES[index];
@@ -437,6 +464,17 @@ TEST(pixelcentre_the_two_runtimes_cut_the_same_pixels)
 
 		const int nine_cut = first_covered(nine_row);
 		const int eleven_cut = first_covered(eleven_row);
+
+		if (software) {
+			const int card_cut = rounded_first_kept_column(AlphaTestReference);
+			if (eleven_cut != card_cut || nine_cut != card_cut) {
+				printf("  alpha reference %u: a card keeps from column %d, Direct3D 11 from %d"
+					" (the software Direct3D 9 from %d)\n",
+					AlphaTestReference, card_cut, eleven_cut, nine_cut);
+			}
+			CHECK_EQ(eleven_cut, card_cut);
+			continue;
+		}
 
 		if (eleven_cut != nine_cut) {
 			printf("  alpha reference %u: Direct3D 9 keeps from column %d, Direct3D 11 from %d\n",
