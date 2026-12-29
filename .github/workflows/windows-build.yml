@@ -34,8 +34,11 @@ jobs:
       - uses: actions/checkout@v4
       # The downloads, before build.bat, which then finds them in place. A dropped connection (zlib.net
       # once ended a run at its first file) is tried again, twice, from an empty download folder, since
-      # vendor.ps1 takes a file already there as fetched and an interrupted one would stay.
+      # vendor.ps1 takes a file already there as fetched and an interrupted one would stay. A download
+      # that stalls is given up by curl; the step's own limit is there in case anything else hangs, so a
+      # stuck fetch ends the run in minutes rather than at the job's 3 hours.
       - name: Fetch the third-party sources
+        timeout-minutes: 20
         shell: powershell
         run: |
           for ($try = 1; $try -le 3; $try++) {

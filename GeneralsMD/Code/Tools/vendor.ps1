@@ -29,7 +29,23 @@ function Get-File($url, $destination) {
   if (Test-Path $destination) { return $destination }
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
   Step "downloading $(Split-Path -Leaf $destination)"
-  Invoke-WebRequest -Uri $url -OutFile $destination -UseBasicParsing
+  # Into a .part file renamed when complete: a file at $destination is taken as fetched, so an
+  # interrupted download must never be left there. curl.exe (in Windows since 10 1803) gives up on a
+  # connection that stalls; Invoke-WebRequest waits on one forever, which held a CI run for 3 hours.
+  $partial = "$destination.part"
+  Remove-Item -Force $partial -ErrorAction SilentlyContinue
+  $curl = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue
+  if ($curl) {
+    & $curl.Source -fsSL --connect-timeout 30 --speed-limit 1024 --speed-time 60 --retry 3 -o $partial $url
+    if ($LASTEXITCODE -ne 0) {
+      Remove-Item -Force $partial -ErrorAction SilentlyContinue
+      throw "downloading $url failed (curl exit code $LASTEXITCODE)"
+    }
+  } else {
+    try { Invoke-WebRequest -Uri $url -OutFile $partial -UseBasicParsing -TimeoutSec 600 }
+    catch { Remove-Item -Force $partial -ErrorAction SilentlyContinue; throw }
+  }
+  Move-Item -Force $partial $destination
   return $destination
 }
 
@@ -65,7 +81,9 @@ function Get-TopLevel($folder, [string[]] $extensions) {
 function Install-Zlib {
   $destination = Join-Path $libraries 'Source\Compression\ZLib'
   if ((Test-Path (Join-Path $destination 'deflate.c')) -and -not $Force) { return }
-  $archive = Get-File 'https://zlib.net/fossils/zlib-1.1.4.tar.gz' (Join-Path $work 'zlib-1.1.4.tar.gz')
+  # From zlib's own repository: the same sources as zlib.net/fossils/zlib-1.1.4.tar.gz, file for
+  # file, and zlib.net cut off or stalled the CI runners' downloads.
+  $archive = Get-File 'https://github.com/madler/zlib/archive/refs/tags/v1.1.4.zip' (Join-Path $work 'zlib-1.1.4.zip')
   $source = Expand-Source $archive 'zlib'
   Copy-Files (Get-TopLevel $source @('.c', '.h') | Where-Object { $_.Name -ne 'maketree.c' }) $destination
   Step "zlib 1.1.4 -> Libraries\Source\Compression\ZLib"
