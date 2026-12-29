@@ -184,21 +184,18 @@ function Install-Miniaudio {
 }
 
 # --- mbedTLS 3.6.7 (Apache-2.0), the long-term-support line: the TLS under the online service's lobby
-# connection (GameNetwork\Online), the same pin as vendor.sh. The tarball is checked against the sha256
-# the release publishes beside it. Only include\, library\ and the licence are copied; CMakeLists.txt
-# compiles library\*.c itself, so upstream's build, programs and tests stay out.
+# connection (GameNetwork\Online), the same version as vendor.sh. Not the release's .tar.bz2 that
+# vendor.sh checks against its published sha256: Windows' tar has no bzip2 of its own and hung on it
+# (20 minutes, twice, on GitHub's runners). The source zip of the commit the tag mbedtls-3.6.7 names
+# instead, pinned by that commit like the other GitHub sources here; its include\, library\ and
+# LICENSE are the tarball's, file for file. Only those are copied; CMakeLists.txt compiles
+# library\*.c itself, so upstream's build, programs and tests stay out.
 function Install-Mbedtls {
   $destination = Join-Path $libraries 'Source\mbedtls'
   $versionHeader = Join-Path $destination 'include\mbedtls\build_info.h'
   if ((Test-Path $versionHeader) -and -not $Force -and
       (Select-String -LiteralPath $versionHeader -Pattern 'MBEDTLS_VERSION_STRING         "3.6.7"' -SimpleMatch -Quiet)) { return }
-  $sha = 'A7E8BCBEC0E6F761B4AF24F25677626B35F762F68EEF79C08677A363212D11F6'
-  $archive = Get-File 'https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2' (Join-Path $work 'mbedtls-3.6.7.tar.bz2')
-  $hash = (Get-FileHash $archive -Algorithm SHA256).Hash
-  if ($hash -ne $sha) {
-    Remove-Item $archive -ErrorAction SilentlyContinue
-    throw "mbedtls-3.6.7.tar.bz2 downloaded with hash $hash, and the release was published as $sha"
-  }
+  $archive = Get-File 'https://github.com/Mbed-TLS/mbedtls/archive/068ff080b369adfac81509f9b57b2afabaf82dc5.zip' (Join-Path $work 'mbedtls-3.6.7.zip')
   $source = Expand-Source $archive 'mbedtls'
   # folder by folder, so the committed .gitignore stays
   foreach ($name in @('include', 'library')) {
