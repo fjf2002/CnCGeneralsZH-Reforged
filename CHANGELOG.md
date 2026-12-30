@@ -466,6 +466,8 @@ On Windows, a generals.exe that is not in your Zero Hour folder now finds the ga
 
 Steam's Play button and a double click on generals.exe now start the game itself. They used to open the launcher instead, or stop on a "please start it from its launcher" message where none was installed. The launcher still starts the game as before, and it is still where updates come from.
 
+The game now starts at the main menu, without the EA logo and the intro movie: Skip Intro under Options > Interface is ticked until you untick it. If you have saved your options before, the setting you saved stays.
+
 On Windows, when the game cannot find your Zero Hour folder, it now asks you for it once and remembers your answer, as the Mac and Linux versions do. It used to stop with a message about missing files. It also looks for the original Generals in a "Command and Conquer Generals" folder beside Zero Hour, and on Mac and Linux, a game started from inside your Zero Hour folder now always uses that folder.
 
 ## The fog keeps its secrets

@@ -586,7 +586,7 @@ const OptionDef TheOptionCatalog[] =
 		get_missionGameSpeed, set_missionGameSpeed },
 
 	// Start at the main menu: no EA logo, no sizzle reel (a player's suggestion of 2026-11-29).  Read
-	// once at the end of GameEngine::init, so a change counts from the next launch.  Off by default.
+	// once at the end of GameEngine::init, so a change counts from the next launch.  On by default.
 	// On Options > Interface.
 	{ "SkipIntro",								OPT_WND( "CheckSkipIntro" ), "GUI:SkipIntro",
 		OPTION_BOOL, APPLY_LIVE, 0, 1,

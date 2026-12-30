@@ -9576,8 +9576,9 @@ TEST(options_search_tree_drops_whole_depths_to_fit_the_rail)
 	CHECK_EQ( optionsTreeFit( nothing, room, least, most ).pitch, most );
 }
 
-/* Skip Intro and Skip Cutscenes, two Interface boxes, start off and read a "yes" from Options.ini. */
-TEST(options_skip_intro_and_cutscenes_rows_default_off)
+/* Skip Intro and Skip Cutscenes, two Interface boxes: Skip Intro starts on and reads a "no" from Options.ini,
+	 Skip Cutscenes starts off and reads a "yes". */
+TEST(options_skip_intro_on_and_cutscenes_off_by_default)
 {
 	const OptionDef *intro = findOptionDef( "SkipIntro" );
 	const OptionDef *cutscenes = findOptionDef( "SkipCutscenes" );
@@ -9591,14 +9592,14 @@ TEST(options_skip_intro_and_cutscenes_rows_default_off)
 
 	GlobalData *savedData = TheWritableGlobalData;
 	TheWritableGlobalData = NEW GlobalData;
-	CHECK( !TheGlobalData->m_skipIntro );
+	CHECK( TheGlobalData->m_skipIntro );
 	CHECK( !TheGlobalData->m_skipCutscenes );
 
 	UserPreferences pref;
-	pref[ AsciiString( "SkipIntro" ) ] = AsciiString( "yes" );
+	pref[ AsciiString( "SkipIntro" ) ] = AsciiString( "no" );
 	pref[ AsciiString( "SkipCutscenes" ) ] = AsciiString( "yes" );
 	loadOptionsFromPreferences( pref );
-	CHECK( TheGlobalData->m_skipIntro );
+	CHECK( !TheGlobalData->m_skipIntro );
 	CHECK( TheGlobalData->m_skipCutscenes );
 
 	delete TheWritableGlobalData;
