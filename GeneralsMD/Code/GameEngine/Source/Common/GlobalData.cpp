@@ -1250,7 +1250,7 @@ GlobalData::GlobalData()
 	m_playSizzle = TRUE;
 	m_afterIntro = FALSE;
 	m_allowExitOutOfMovies = FALSE;
-	m_skipIntro = FALSE;
+	m_skipIntro = TRUE;	// on until a player turns it off: no EA logo and no sizzle at start
 	m_skipCutscenes = FALSE;
 	m_disableAIContent = FALSE;
 	m_loadScreenRender = FALSE;

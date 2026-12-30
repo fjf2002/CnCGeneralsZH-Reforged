@@ -162,6 +162,9 @@ On Windows, a generals.exe that is not in your Zero Hour folder now finds the ga
 
 Steam's Play button and a double click on generals.exe now start the game itself. They used to open the launcher instead, or stop on a "please start it from its launcher" message where none was installed. The launcher still starts the game as before, and it is still where updates come from.
 
+The game now starts at the main menu, without the EA logo and the intro movie: Skip Intro under Options > Interface is ticked until you untick it. If you have saved your options before, the setting you saved stays.
+
+
 ## Give orders into the fog
 
 You can order at a building the fog has taken back. Click the darkened picture you still see of an enemy's power plant and your tanks set out to destroy it, or your Ranger to capture it. A supply pile works the same: the Chinook flies there and starts loading. Such a click used to send them to the spot and no further.
