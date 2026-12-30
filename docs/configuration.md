@@ -15,7 +15,7 @@
 | `-quickstart` | Skips the intro movie, the shell map and the menu animations |
 | `-nologo`, `-novideo` | Skips the EA logo, or every movie |
 | `-noaudio` | Starts with every sound off |
-| `-root <folder>` | Points macOS/Linux at a specific Zero Hour install folder |
+| `-root <folder>` | Points the game at a specific Zero Hour install folder (on Windows, for an exe outside it; in quotes when the path has spaces) |
 
 ### Unattended computer matches (testing)
 

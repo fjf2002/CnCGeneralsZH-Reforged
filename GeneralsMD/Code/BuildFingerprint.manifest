@@ -3823,6 +3823,8 @@ Libraries/Source/WWVegas/WWLib/index.h
 Libraries/Source/WWVegas/WWLib/ini.cpp
 Libraries/Source/WWVegas/WWLib/ini.h
 Libraries/Source/WWVegas/WWLib/inisup.h
+Libraries/Source/WWVegas/WWLib/installfallback.cpp
+Libraries/Source/WWVegas/WWLib/installfallback.h
 Libraries/Source/WWVegas/WWLib/int.cpp
 Libraries/Source/WWVegas/WWLib/int.h
 Libraries/Source/WWVegas/WWLib/iostruct.h
@@ -4420,6 +4422,7 @@ Tests/test_hazard_cloud_shared.cpp
 Tests/test_hostile_map.inc
 Tests/test_hotkey_scheme.inc
 Tests/test_hotkey_scheme_map.inc
+Tests/test_install_fallback.cpp
 Tests/test_install_guard.sh
 Tests/test_install_root.cpp
 Tests/test_install_textures.cpp
@@ -4462,6 +4465,7 @@ Tests/test_postshader.cpp
 Tests/test_premain_strings.cpp
 Tests/test_production_input.inc
 Tests/test_registryfile.cpp
+Tests/test_render2d.cpp
 Tests/test_render_hooks.cpp
 Tests/test_renderer_atmosphere.cpp
 Tests/test_renderer_effects.cpp

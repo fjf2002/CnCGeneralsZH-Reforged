@@ -158,6 +158,8 @@ In a co-op campaign the game waits for the opening camera to finish before handi
 
 The title screen that shows while the game starts had a pale line along the top and down the left edge of the screen. The picture is stretched to fill the screen, and its first row and column were blended with the white that sits beside the picture in its file. The edges are black now, and a picture drawn larger than it was made no longer picks up what lies beside it.
 
+On Windows, a generals.exe that is not in your Zero Hour folder now finds the game by itself, as the Mac and Linux versions do: in Steam's libraries, in the folder the EA installer or the EA app registered, and in the usual folders under Program Files. A copy you built yourself starts where it was built, with no .big files to copy beside it, and nothing is written into your Zero Hour folder. If your game is somewhere else, start it with -root and the folder in quotes. The launcher puts the game in your Zero Hour folder, so for it nothing changes.
+
 ## Give orders into the fog
 
 You can order at a building the fog has taken back. Click the darkened picture you still see of an enemy's power plant and your tanks set out to destroy it, or your Ranger to capture it. A supply pile works the same: the Chinook flies there and starts loading. Such a click used to send them to the spot and no further.

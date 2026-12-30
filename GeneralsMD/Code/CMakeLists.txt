@@ -476,6 +476,7 @@ set(WWLIB_SOURCES
   ${WW}/WWLib/ffactory.cpp   ${WW}/WWLib/fixed.cpp      ${WW}/WWLib/md5.cpp
   ${WW}/WWLib/gcd_lcm.cpp    ${WW}/WWLib/hash.cpp
   ${WW}/WWLib/hsv.cpp        ${WW}/WWLib/ini.cpp        ${WW}/WWLib/int.cpp
+  ${WW}/WWLib/installfallback.cpp
   ${WW}/WWLib/jshell.cpp     ${WW}/WWLib/keyboard.cpp   ${WW}/WWLib/LaunchWeb.cpp
   ${WW}/WWLib/lcw.cpp        ${WW}/WWLib/load.cpp       ${WW}/WWLib/mixfile.cpp
   ${WW}/WWLib/mono.cpp       ${WW}/WWLib/mpmath.cpp     ${WW}/WWLib/mpu.cpp
@@ -2107,9 +2108,9 @@ target_link_options(generals PRIVATE /MAP)
 # ceiling it was working against does not exist in this build.
 set_target_properties(generals PROPERTIES CXX_STANDARD 17)
 target_link_libraries(generals PRIVATE gameenginedevice
-  winmm dsound wsock32 ole32 oleaut32 uuid)
-# The game reads its data relative to the working directory, so it has to sit
-# beside Run/'s .big files to find anything (Phase 5).
+  winmm dsound wsock32 ole32 oleaut32 uuid shell32)
+# The game reads its data relative to the working directory, Run/, which holds the fork's own files;
+# what Run/ does not have comes from the player's Zero Hour install (installfallback.h).
 add_custom_command(TARGET generals POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           $<TARGET_FILE:generals> ${CMAKE_CURRENT_SOURCE_DIR}/../Run/
@@ -3256,6 +3257,12 @@ add_lib_test(test_glyph_rasteriser glyphrasteriser)
 # D6b: FontCharsClass, the game's own, drawing with FreeType off Windows: GDI's arithmetic around the
 # rasteriser, through the class's public face.
 add_lib_test(test_fontchars ww3d2 glyphrasteriser wwsaveload wwlib wwmath wwdebug)
+# installfallback.h: the Zero Hour folder a generals.exe outside it (a build in GeneralsMD\Run) reads the
+# game from - -root, the exe's own folder, the Steam libraries - and which folder a relative read is
+# answered from.  Plain logic over the file system, so on every platform; the registry is Windows' alone.
+add_lib_test(test_install_fallback wwlib wwdebug)
+target_include_directories(test_install_fallback PRIVATE ${WW}/WWLib)
+
 # Render2DClass clamps a texture it loads by name (the title screen's pale first row and column).
 add_lib_test(test_render2d ww3d2 wwsaveload wwlib wwmath wwdebug)
 

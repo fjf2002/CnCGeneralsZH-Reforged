@@ -16,14 +16,21 @@ All four build scripts take the same arguments. The codebase is 64-bit only (`-A
 ## Windows
 
 Double-click `build.bat` (or run it from a terminal). On a fresh clone it finds CMake, fetches what EA
-stripped, configures, builds, and copies the executable and the five FFmpeg DLLs into `GeneralsMD/Run/`,
-which is where the game data is and the only place the game starts.
+stripped, configures, builds, and copies the executable, the five FFmpeg DLLs and the fork's own data
+(`Data/INI`, `Data/Cursors`, the translations and the rest) into `GeneralsMD/Run/`. Start the game
+there: `GeneralsMD\Run\generals.exe -rk7` (`-rk7` is the switch the launcher passes; without it the game
+asks for the launcher).
+
+The game files are your own Zero Hour's, and the exe finds them by itself (`installfallback.h`): in
+every Steam library, the folder Zero Hour registered (retail, First Decade, the EA app), and the EA,
+Origin and GOG folders under Program Files. Anything else: `-root "<Zero Hour folder>"`. Every file
+`GeneralsMD/Run/` has wins over the install's, and nothing is written into the install.
 
 **Prerequisites:**
 - Visual Studio 2022 with the **Desktop development with C++** workload (includes ATL, which `PreRTS.h` needs; Build Tools installs need `Microsoft.VisualStudio.Component.VC.ATL`).
 - For Windows ARM64 cross-builds from x64: add the ARM64 build tools and run `windows-ci.ps1 -Platform ARM64` (outputs to `build-arm64`).
 - To run the game and its tests: the DirectX End-User Runtime (June 2010) for `d3dx9_43.dll` (`directx_Jun2010_redist.exe`; winget's `Microsoft.DirectX` does not install it).
-- Place your Zero Hour `*.big` files next to `GeneralsMD/Run/generals.exe`, and the base Generals `*.big` files in `GeneralsMD/Run/ZH_Generals/`.
+- A Zero Hour install: Steam's, the EA app's, retail or First Decade. Its base Generals goes where the game always looked for it (its `ZH_Generals` folder, a `Command & Conquer Generals` folder beside it, or the registered Generals folder). Copying the `*.big` files into `GeneralsMD/Run/` still works, and then that copy is used.
 
 **Vendored dependencies:** `build.bat` fetches zlib 1.1.4, LZH-Light 1.0, a minimal DirectX 8 SDK, the
 GameSpy SDK, and this fork's upscaled art from the `art-latest` release (verified against `art.json`

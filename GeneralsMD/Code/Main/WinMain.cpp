@@ -42,6 +42,8 @@
 #include <ole2.h>
 #include <dbt.h>
 #include <vector>
+#include <string>
+#include <shellapi.h>	// CommandLineToArgvW, for a quoted -root
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "WinMain.h"
@@ -81,6 +83,7 @@
 #include "GeneratedVersion.h"
 #include "Resource.h"
 #include "wwdebug.h"
+#include "installfallback.h"
 
 #include <rts/profile.h>
 
@@ -1423,6 +1426,63 @@ static Bool startLauncher( void )
 	return FALSE;
 }
 
+// Where this exe reads the game from (installfallback.h).  In a launcher's install it sits beside INIZH.big and
+// nothing changes.  A build left in GeneralsMD\Run reads the player's Zero Hour, found from -root or the
+// known places, for every relative file its own folder does not have.  A -root that is not Zero Hour is said
+// and ends the start; Zero Hour found nowhere is left to GameEngine::init, which says so in its own box.
+// FALSE to quit.  The command line through CommandLineToArgvW, because a Steam path has spaces in it and
+// findEarlyCommandLineValue stops at the first.
+static Bool chooseInstallFallback( const char *executableFolder )
+{
+	std::vector<std::string> arguments;
+	int count = 0;
+	LPWSTR *wide = CommandLineToArgvW( GetCommandLineW(), &count );
+	if( wide != NULL )
+	{
+		for( int i = 1; i < count; ++i )
+		{
+			char narrow[ 4096 ];
+			const int length = WideCharToMultiByte( CP_ACP, 0, wide[ i ], -1, narrow, sizeof( narrow ), NULL, NULL );
+			arguments.push_back( length > 0 ? std::string( narrow ) : std::string() );
+		}
+		LocalFree( wide );
+	}
+
+	const InstallFallbackChoice choice = InstallFallback_Choose( arguments, executableFolder, InstallFallback_Windows_Places() );
+	switch( choice.source )
+	{
+		case FALLBACK_BESIDE_EXE:
+			return TRUE;
+		case FALLBACK_FROM_ARGUMENT:
+		case FALLBACK_FROM_KNOWN_PLACE:
+			InstallFallback_Set_Root( choice.root );
+			DEBUG_LOG(( "WinMain - the game's files are read from %s (%s), %s's own first\n", choice.root.c_str(),
+				choice.source == FALLBACK_FROM_ARGUMENT ? "-root" : "found", executableFolder ));
+			return TRUE;
+		case FALLBACK_NOT_FOUND:
+			break;
+	}
+	DEBUG_LOG(( "WinMain - %s\n", choice.problem.c_str() ));
+
+	// Only a -root the player typed is said here; with none, the start goes on to GameEngine::init's box.
+	Bool rootGiven = FALSE;
+	for( size_t i = 0; i < arguments.size(); ++i )
+		if( _stricmp( arguments[ i ].c_str(), "-root" ) == 0 )
+			rootGiven = TRUE;
+	if( !rootGiven )
+		return TRUE;
+	if( isUnattendedProcess() )
+	{
+		fprintf( stderr, "generals: %s\n", choice.problem.c_str() );
+		fflush( stderr );
+	}
+	else
+	{
+		::MessageBoxA( NULL, choice.problem.c_str(), "Zero Hour Reforged", MB_OK | MB_ICONERROR | MB_TASKMODAL );
+	}
+	return FALSE;
+}
+
 // WinMain ====================================================================
 /** Application entry point */
 //=============================================================================
@@ -1507,6 +1567,12 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 			pEnd--;
 		}
 		::SetCurrentDirectory(buffer);
+
+		// The game's files, when this exe is not in the player's Zero Hour folder: a build in GeneralsMD\Run.
+		if( !chooseInstallFallback( buffer ) )
+		{
+			return 1;
+		}
 
 
 		// The window style is settled by CreateWindow below, which happens before the engine and
@@ -1630,12 +1696,12 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 			gLoadScreenBitmap = (HBITMAP)LoadImage(hInstance, filePath, IMAGE_BITMAP, 0, 0, LR_SHARED|LR_LOADFROMFILE);
 		}
 		else {
-			gLoadScreenBitmap = (HBITMAP)LoadImage(hInstance, fileName, IMAGE_BITMAP, 0, 0, LR_SHARED|LR_LOADFROMFILE);
+			gLoadScreenBitmap = (HBITMAP)LoadImage(hInstance, InstallFallback_Resolve(fileName).c_str(), IMAGE_BITMAP, 0, 0, LR_SHARED|LR_LOADFROMFILE);
 		}
 #else
 		
 		// in release, the file only ever lives in the root dir
-		gLoadScreenBitmap = (HBITMAP)LoadImage(hInstance, "Install_Final.bmp", IMAGE_BITMAP, 0, 0, LR_SHARED|LR_LOADFROMFILE);
+		gLoadScreenBitmap = (HBITMAP)LoadImage(hInstance, InstallFallback_Resolve("Install_Final.bmp").c_str(), IMAGE_BITMAP, 0, 0, LR_SHARED|LR_LOADFROMFILE);
 #endif
 
 
