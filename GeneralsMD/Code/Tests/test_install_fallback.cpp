@@ -19,13 +19,12 @@
 /*
  * installfallback.h: the Zero Hour folder a generals.exe outside it reads the game from.
  *
- * Built in a temporary folder: a build's folder with its own copy of one file, a Zero Hour folder, a
- * folder that is not Zero Hour, and a Steam folder whose libraryfolders.vdf names a second library that
- * holds Zero Hour under Steam's own folder name, spaces and all.  The working directory is the build's,
- * as WinMain leaves it.
+ * Built in a temporary folder: a build's folder with its own copy of one file, a Zero Hour folder and a
+ * folder that is not Zero Hour.  The working directory is the build's, as WinMain leaves it.  Where the
+ * Zero Hour folder is found is test_install_root's.
  *
- * What it cannot see: the registry (InstallFallback_Windows_Places), and the engine's readers that go
- * through InstallFallback_Resolve (Win32LocalFileSystem, the Bink player, the cursors, the splash).
+ * What it cannot see: the engine's readers that go through InstallFallback_Resolve (Win32LocalFileSystem,
+ * the Bink player, the cursors, the splash).
  */
 
 #include "test_harness.h"
@@ -103,21 +102,6 @@ std::string read(const std::string & path)
 	return std::string(buffer, got);
 }
 
-// A path written into libraryfolders.vdf as Steam writes it: every backslash escaped.
-std::string vdf_escaped(const std::string & path)
-{
-	std::string escaped;
-	for (size_t i = 0; i < path.size(); ++i) {
-		if (path[i] == '\\') {
-			escaped += '\\';
-		}
-		escaped += path[i];
-	}
-	return escaped;
-}
-
-const char STEAM_NAME[] = "Command & Conquer Generals - Zero Hour";
-
 void build()
 {
 	if (!s_base.empty()) {
@@ -147,13 +131,6 @@ void build()
 	file(at("zh/Data/Movies/Intro.bik"), "movie");			// only the install has it
 	file(at("notzh/readme.txt"));
 
-	// Steam's own library holds nothing; its libraryfolders.vdf lists that library again and a second one,
-	// which holds Zero Hour under Steam's folder name
-	folder(at("steam/steamapps/common"));
-	file(at("library2/steamapps/common/") + STEAM_NAME + SEP + "INIZH.big");
-	const std::string vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"" + vdf_escaped(at("steam"))
-		+ "\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"" + vdf_escaped(at("library2")) + "\"\n\t\t\"label\"\t\t\"\"\n\t}\n}\n";
-	file(at("steam/steamapps/libraryfolders.vdf"), vdf.c_str());
 }
 
 // Into the build's folder, as WinMain leaves the working directory, and back out after.
@@ -175,18 +152,6 @@ void leave_build()
 	if (!s_previous_folder.empty()) {
 		change_folder(s_previous_folder.c_str());
 	}
-}
-
-std::vector<std::string> arguments(const char * first = NULL, const char * second = NULL)
-{
-	std::vector<std::string> list;
-	if (first != NULL) {
-		list.push_back(first);
-	}
-	if (second != NULL) {
-		list.push_back(second);
-	}
-	return list;
 }
 
 std::string sub(const char * a, const char * b)
@@ -253,113 +218,4 @@ TEST(install_fallback_reads_what_only_the_install_has_from_the_install)
 	const std::string absolute = at("notzh") + SEP + "INIZH.big";
 	CHECK_STR(InstallFallback_Resolve(absolute.c_str()).c_str(), absolute.c_str());
 	leave_build();
-}
-
-TEST(install_fallback_knows_a_zero_hour_folder_by_its_inizh_big)
-{
-	build();
-	CHECK(InstallFallback_Is_Zero_Hour_Folder(at("zh")));
-	CHECK(!InstallFallback_Is_Zero_Hour_Folder(at("notzh")));
-	CHECK(!InstallFallback_Is_Zero_Hour_Folder(at("build")));
-	CHECK(!InstallFallback_Is_Zero_Hour_Folder(at("nowhere")));
-	CHECK(!InstallFallback_Is_Zero_Hour_Folder(""));
-}
-
-TEST(install_fallback_lists_every_steam_library_once)
-{
-	build();
-	const std::vector<std::string> libraries = InstallFallback_Steam_Libraries(at("steam"));
-	CHECK_EQ(libraries.size(), (size_t)2);
-	if (libraries.size() == 2) {
-		CHECK_STR(libraries[0].c_str(), at("steam").c_str());
-		CHECK_STR(libraries[1].c_str(), at("library2").c_str());
-	}
-	// a Steam folder with no libraryfolders.vdf is its own one library
-	CHECK_EQ(InstallFallback_Steam_Libraries(at("notzh")).size(), (size_t)1);
-	CHECK(InstallFallback_Steam_Libraries("").empty());
-}
-
-TEST(install_fallback_tries_the_registered_folder_then_steam_then_program_files)
-{
-	build();
-	const std::vector<std::string> places = InstallFallback_Known_Places(
-		std::vector<std::string>(1, at("registered")), std::vector<std::string>(1, at("steam")),
-		std::vector<std::string>(1, at("program")));
-	CHECK(!places.empty());
-	if (places.empty()) {
-		return;
-	}
-	CHECK_STR(places[0].c_str(), at("registered").c_str());
-
-	const std::string steam_zh = at("library2/steamapps/common/") + STEAM_NAME;
-	const std::string program_zh = at("program") + SEP + STEAM_NAME;
-	size_t steam_at = places.size();
-	size_t program_at = places.size();
-	for (size_t i = 0; i < places.size(); ++i) {
-		if (places[i] == steam_zh) {
-			steam_at = i;
-		}
-		if (places[i] == program_zh) {
-			program_at = i;
-		}
-	}
-	CHECK(steam_at < places.size());
-	CHECK(program_at < places.size());
-	CHECK(steam_at < program_at);
-}
-
-TEST(install_fallback_takes_a_root_given_with_minus_root)
-{
-	build();
-	const InstallFallbackChoice choice = InstallFallback_Choose(arguments("-root", at("zh").c_str()), at("build"),
-		std::vector<std::string>());
-	CHECK_EQ(choice.source, FALLBACK_FROM_ARGUMENT);
-	CHECK_STR(choice.root.c_str(), at("zh").c_str());
-	CHECK(choice.problem.empty());
-
-	// in any case, as the engine reads its switches
-	const InstallFallbackChoice upper = InstallFallback_Choose(arguments("-ROOT", at("zh").c_str()), at("build"),
-		std::vector<std::string>());
-	CHECK_EQ(upper.source, FALLBACK_FROM_ARGUMENT);
-}
-
-TEST(install_fallback_says_why_a_minus_root_that_is_not_zero_hour_is_refused)
-{
-	build();
-	const InstallFallbackChoice choice = InstallFallback_Choose(arguments("-root", at("notzh").c_str()), at("build"),
-		std::vector<std::string>(1, at("zh")));
-	CHECK_EQ(choice.source, FALLBACK_NOT_FOUND);
-	CHECK(choice.root.empty());
-	CHECK(choice.problem.find("INIZH.big") != std::string::npos);
-	CHECK(choice.problem.find(at("notzh")) != std::string::npos);
-}
-
-TEST(install_fallback_changes_nothing_for_an_exe_in_its_zero_hour_folder)
-{
-	build();
-	const InstallFallbackChoice choice = InstallFallback_Choose(arguments(), at("zh"),
-		std::vector<std::string>(1, at("library2")));
-	CHECK_EQ(choice.source, FALLBACK_BESIDE_EXE);
-	CHECK(choice.root.empty());
-	CHECK(choice.problem.empty());
-}
-
-TEST(install_fallback_finds_zero_hour_in_a_steam_library)
-{
-	build();
-	const std::vector<std::string> places = InstallFallback_Known_Places(
-		std::vector<std::string>(1, at("notzh")), std::vector<std::string>(1, at("steam")), std::vector<std::string>());
-	const InstallFallbackChoice choice = InstallFallback_Choose(arguments("-win"), at("build"), places);
-	CHECK_EQ(choice.source, FALLBACK_FROM_KNOWN_PLACE);
-	CHECK_STR(choice.root.c_str(), (at("library2/steamapps/common/") + STEAM_NAME).c_str());
-}
-
-TEST(install_fallback_says_so_when_zero_hour_is_nowhere)
-{
-	build();
-	const InstallFallbackChoice choice = InstallFallback_Choose(arguments(), at("build"),
-		std::vector<std::string>(1, at("notzh")));
-	CHECK_EQ(choice.source, FALLBACK_NOT_FOUND);
-	CHECK(choice.root.empty());
-	CHECK(choice.problem.find("-root") != std::string::npos);
 }

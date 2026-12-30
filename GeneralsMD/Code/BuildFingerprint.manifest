@@ -2794,7 +2794,6 @@ GameEngineDevice/Include/MilesAudioDevice/AudioMixPolicy.h
 GameEngineDevice/Include/MilesAudioDevice/MilesAudioManager.h
 GameEngineDevice/Include/PosixDevice/Common/PosixFileResolutionDump.h
 GameEngineDevice/Include/PosixDevice/Common/PosixGameEngine.h
-GameEngineDevice/Include/PosixDevice/Common/PosixInstallRoot.h
 GameEngineDevice/Include/PosixDevice/Common/PosixLocalFile.h
 GameEngineDevice/Include/PosixDevice/Common/PosixLocalFileSystem.h
 GameEngineDevice/Include/SdlDevice/Common/SdlDisplays.h
@@ -2938,7 +2937,6 @@ GameEngineDevice/Source/PosixDevice/Common/PosixFileResolutionDump.cpp
 GameEngineDevice/Source/PosixDevice/Common/PosixGameEngine.cpp
 GameEngineDevice/Source/PosixDevice/Common/PosixLocalFile.cpp
 GameEngineDevice/Source/PosixDevice/Common/PosixLocalFileSystem.cpp
-GameEngineDevice/Source/PosixDevice/Install/PosixInstallRoot.cpp
 GameEngineDevice/Source/PosixDevice/Render/DrawCapture.h
 GameEngineDevice/Source/PosixDevice/Render/PosixD3D9Caps.cpp
 GameEngineDevice/Source/PosixDevice/Render/PosixD3D9Caps.h
@@ -4284,8 +4282,12 @@ Libraries/Source/sdl3-metal-windowless.patch
 Libraries/Source/template.cpp
 Libraries/Source/template.h
 Main/Generals.ico
+Main/InstallRoot.cpp
+Main/InstallRoot.h
 Main/PosixMain.cpp
 Main/RTS.RC
+Main/StartUp.cpp
+Main/StartUp.h
 Main/WinMain.cpp
 Main/WinMain.h
 Main/resource.h

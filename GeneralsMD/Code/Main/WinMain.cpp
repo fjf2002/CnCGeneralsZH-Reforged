@@ -44,6 +44,7 @@
 #include <vector>
 #include <string>
 #include <shellapi.h>	// CommandLineToArgvW, for a quoted -root
+#include <shobjidl.h>	// IFileOpenDialog: the folder chooser
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "WinMain.h"
@@ -84,6 +85,8 @@
 #include "Resource.h"
 #include "wwdebug.h"
 #include "installfallback.h"
+#include "InstallRoot.h"
+#include "StartUp.h"
 
 #include <rts/profile.h>
 
@@ -1079,8 +1082,7 @@ char *nextParam(char *newSource, char *seps)
 	return first;
 }
 
-// Necessary to allow memory managers and such to have useful critical sections
-static CriticalSection critSec1, critSec2, critSec3, critSec4, critSec5;
+// The memory manager's and the other critical sections are StartUp_SetCriticalSections'.
 
 /** AMD's X3D parts with two CCDs (7950X3D, 9950X3D) stack the extra L3 on one of them, and Windows
 	* puts the game on either.  GeneralsX measured a match at 29-32 fps on the plain CCD and 37-38 on the
@@ -1384,15 +1386,62 @@ static void runDirectorReplays( int argc, char **argv )
 		GetTickCount() - started, exitCode, replayPrefix));
 }
 
-// Where this exe reads the game from (installfallback.h).  In a launcher's install it sits beside INIZH.big and
-// nothing changes.  A build left in GeneralsMD\Run reads the player's Zero Hour, found from -root or the
-// known places, for every relative file its own folder does not have.  A -root that is not Zero Hour is said
-// and ends the start; Zero Hour found nowhere is left to GameEngine::init, which says so in its own box.
-// FALSE to quit.  The command line through CommandLineToArgvW, because a Steam path has spaces in it and
-// findEarlyCommandLineValue stops at the first.
-static Bool chooseInstallFallback( const char *executableFolder )
+/** InstallChooser over the Windows folder dialog: the reason the last choice was refused, if any, in a
+	* message box, then the dialog.  FALSE when the player cancels or the dialog cannot be shown. */
+static bool chooseFolderWithDialog( InstallQuestion question, const std::string &why, std::string &chosen, void * )
 {
-	std::vector<std::string> arguments;
+	if( !why.empty() )
+		::MessageBoxA( NULL, why.c_str(), "Zero Hour Reforged", MB_OK | MB_ICONWARNING | MB_TASKMODAL );
+	const HRESULT com = CoInitializeEx( NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE );
+	bool picked = false;
+	IFileOpenDialog *dialog = NULL;
+	if( SUCCEEDED( CoCreateInstance( CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER, IID_PPV_ARGS( &dialog ) ) ) )
+	{
+		DWORD options = 0;
+		dialog->GetOptions( &options );
+		dialog->SetOptions( options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST );
+		dialog->SetTitle( question == CHOOSE_GENERALS
+			? L"Choose your Command & Conquer Generals folder (the original game)"
+			: L"Choose your Command & Conquer Generals Zero Hour folder" );
+		dialog->SetOkButtonLabel( L"Use This Folder" );
+		IShellItem *item = NULL;
+		if( SUCCEEDED( dialog->Show( NULL ) ) && SUCCEEDED( dialog->GetResult( &item ) ) )
+		{
+			PWSTR path = NULL;
+			if( SUCCEEDED( item->GetDisplayName( SIGDN_FILESYSPATH, &path ) ) )
+			{
+				char narrow[ MAX_PATH * 4 ];
+				if( WideCharToMultiByte( CP_ACP, 0, path, -1, narrow, sizeof( narrow ), NULL, NULL ) > 0 )
+				{
+					chosen = narrow;
+					picked = true;
+				}
+				CoTaskMemFree( path );
+			}
+			item->Release();
+		}
+		dialog->Release();
+	}
+	if( SUCCEEDED( com ) )
+		CoUninitialize();
+	return picked;
+}
+
+/// The player's choice, kept where GetStringFromRegistry and GetStringFromGeneralsRegistry read first.
+static void rememberInstallPath( const char *key, const std::string &folder )
+{
+	if( RegSetKeyValueA( HKEY_CURRENT_USER, key, "InstallPath", REG_SZ, folder.c_str(), (DWORD)folder.size() + 1 ) != ERROR_SUCCESS )
+		DEBUG_LOG(( "WinMain - could not remember %s in the registry; it will be asked for again\n", folder.c_str() ));
+}
+
+/** Where this exe reads the game from, found as PosixMain finds it (InstallRoot.h): -root, the exe's own
+	* folder, the remembered InstallPath, the known places, then the player's choice, remembered so it is asked
+	* once.  The working directory stays the exe's; a root elsewhere is where installfallback.h answers every
+	* relative read the exe's folder cannot.  FALSE to quit, having said why.  The command line through
+	* CommandLineToArgvW, because a Steam path has spaces in it and findEarlyCommandLineValue stops at the first. */
+static Bool chooseInstallRoot( const char *executableFolder )
+{
+	InstallRequest request;
 	int count = 0;
 	LPWSTR *wide = CommandLineToArgvW( GetCommandLineW(), &count );
 	if( wide != NULL )
@@ -1401,44 +1450,56 @@ static Bool chooseInstallFallback( const char *executableFolder )
 		{
 			char narrow[ 4096 ];
 			const int length = WideCharToMultiByte( CP_ACP, 0, wide[ i ], -1, narrow, sizeof( narrow ), NULL, NULL );
-			arguments.push_back( length > 0 ? std::string( narrow ) : std::string() );
+			request.arguments.push_back( length > 0 ? std::string( narrow ) : std::string() );
 		}
 		LocalFree( wide );
 	}
-
-	const InstallFallbackChoice choice = InstallFallback_Choose( arguments, executableFolder, InstallFallback_Windows_Places() );
-	switch( choice.source )
+	request.packaged = true;			// a build anywhere searches, as a package does off Windows
+	request.executableDirectory = executableFolder;
+	const Bool unattended = isUnattendedProcess();
+	ScriptedInstallAnswers script;
+	const char *answers = getenv( "ZH_TEST_CHOOSER_ANSWERS" );
+	if( answers != NULL && answers[ 0 ] != 0 )
 	{
-		case FALLBACK_BESIDE_EXE:
-			return TRUE;
-		case FALLBACK_FROM_ARGUMENT:
-		case FALLBACK_FROM_KNOWN_PLACE:
-			InstallFallback_Set_Root( choice.root );
-			DEBUG_LOG(( "WinMain - the game's files are read from %s (%s), %s's own first\n", choice.root.c_str(),
-				choice.source == FALLBACK_FROM_ARGUMENT ? "-root" : "found", executableFolder ));
-			return TRUE;
-		case FALLBACK_NOT_FOUND:
-			break;
-	}
-	DEBUG_LOG(( "WinMain - %s\n", choice.problem.c_str() ));
-
-	// Only a -root the player typed is said here; with none, the start goes on to GameEngine::init's box.
-	Bool rootGiven = FALSE;
-	for( size_t i = 0; i < arguments.size(); ++i )
-		if( _stricmp( arguments[ i ].c_str(), "-root" ) == 0 )
-			rootGiven = TRUE;
-	if( !rootGiven )
-		return TRUE;
-	if( isUnattendedProcess() )
-	{
-		fprintf( stderr, "generals: %s\n", choice.problem.c_str() );
-		fflush( stderr );
+		if( !ReadScriptedInstallAnswers( answers, script ) )
+		{
+			fprintf( stderr, "generals: cannot read ZH_TEST_CHOOSER_ANSWERS %s\n", answers );
+			return FALSE;
+		}
+		request.chooser = ChooseInstallFolderFromScript;
+		request.chooserContext = &script;
 	}
 	else
 	{
-		::MessageBoxA( NULL, choice.problem.c_str(), "Zero Hour Reforged", MB_OK | MB_ICONERROR | MB_TASKMODAL );
+		request.chooser = unattended ? NULL : chooseFolderWithDialog;
+		request.chooserContext = NULL;
 	}
-	return FALSE;
+
+	InstallChoice choice;
+	if( !ChooseInstallRoot( request, choice ) )
+	{
+		DEBUG_LOG(( "WinMain - %s\n", choice.problem.c_str() ));
+		if( unattended || request.chooser == ChooseInstallFolderFromScript )
+		{
+			fprintf( stderr, "generals: %s\n", choice.problem.c_str() );
+			fflush( stderr );
+		}
+		else
+		{
+			::MessageBoxA( NULL, choice.problem.c_str(), "Zero Hour Reforged", MB_OK | MB_ICONERROR | MB_TASKMODAL );
+		}
+		return FALSE;
+	}
+	if( choice.writeInstallPath )
+		rememberInstallPath( "Software\\Electronic Arts\\EA Games\\Command and Conquer Generals Zero Hour", choice.root );
+	if( choice.writeGeneralsInstallPath )
+		rememberInstallPath( "Software\\Electronic Arts\\EA Games\\Generals", choice.generals );
+	if( choice.source != ROOT_FROM_EXECUTABLE )
+	{
+		InstallFallback_Set_Root( choice.root );
+		DEBUG_LOG(( "WinMain - the game's files are read from %s, %s's own first\n", choice.root.c_str(), executableFolder ));
+	}
+	return TRUE;
 }
 
 // WinMain ====================================================================
@@ -1447,18 +1508,7 @@ static Bool chooseInstallFallback( const char *executableFolder )
 Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
                       LPSTR lpCmdLine, Int nCmdShow )
 {
-	GameSpeed_markMainStarted();
-#if defined(_DEBUG) || defined(_INTERNAL)
-	/* -initspeed <percent>: the process starts at that game speed instead of the native one.  A match
-		 played at that speed then shows, by its CRC against a native start, whether anything built before
-		 the match kept the numbers of the speed it was built at.  Never in a shipping build, which always
-		 starts native. */
-	{
-		char initSpeed[ 16 ];
-		if( findEarlyCommandLineValue( L"-initspeed", initSpeed, sizeof( initSpeed ) ) )
-			GameSpeed_set( ClampPlayerGameSpeedPercent( atoi( initSpeed ) ) );
-	}
-#endif
+	StartUp_GameSpeed();
 	checkProtection();
 
 	// The x64 C runtime answers log, exp, pow and the trig functions from an FMA3 routine on a CPU
@@ -1496,10 +1546,7 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		// default in a DevStudio project
 		//
 
-		TheUnicodeStringCriticalSection = &critSec2;
-		TheDmaCriticalSection = &critSec3;
-		TheMemoryPoolCriticalSection = &critSec4;
-		TheDebugLogCriticalSection = &critSec5;
+		StartUp_SetCriticalSections();
 
 		/// @todo remove this force set of working directory later
 		Char buffer[ _MAX_PATH ];
@@ -1517,22 +1564,11 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		::SetCurrentDirectory(buffer);
 
 		// The game's files, when this exe is not in the player's Zero Hour folder: a build in GeneralsMD\Run.
-		if( !chooseInstallFallback( buffer ) )
+		if( !chooseInstallRoot( buffer ) )
 		{
 			return 1;
 		}
 
-
-		// The window style is settled by CreateWindow below, which happens before the engine and
-		// therefore before anything has read a preferences file, so the saved window mode is read
-		// straight out of Options.ini here.  The command line is parsed after this and overrides it,
-		// which is the same order the engine uses for every other setting.
-		{
-			const int savedMode = getEarlyOptionInt( "WindowMode", WINDOW_MODE_FULLSCREEN,
-																							 0, WINDOW_MODE_COUNT - 1 );
-			ApplicationIsBorderless = (savedMode == WINDOW_MODE_BORDERLESS);
-			ApplicationIsWindowed = (savedMode != WINDOW_MODE_FULLSCREEN);
-		}
 
 		/*
 		** Convert WinMain arguments to simple main argc and argv
@@ -1554,37 +1590,6 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		token = nextParam(lpCmdLine, "\" ");
 		while (argc < MAXIMUM_ARGUMENTS && token != NULL) {
 			argv[argc++] = strtrim(token);
-			//added a preparse step for this flag because it affects window creation style
-			if (strcasecmp(token,"-win")==0)
-			{
-				ApplicationIsWindowed=true;
-				ApplicationIsBorderless=false;	// an explicit -win beats a borderless Options.ini
-			}
-			if (strcasecmp(token,"-fullscreen")==0)
-			{
-				ApplicationIsWindowed=false;
-				ApplicationIsBorderless=false;
-			}
-			// same reason: -borderless is borderless fullscreen - a windowed device with no caption
-			// or frame, covering the display at the desktop resolution - so it implies -win.  Parsed
-			// here rather than from Options.ini because the window exists long before the engine's
-			// preferences do.
-			if (strcasecmp(token,"-borderless")==0)
-			{
-				ApplicationIsWindowed=true;
-				ApplicationIsBorderless=true;
-			}
-			// same again: -headless draws nothing, so it has no business owning the display mode.
-			// The device is created windowed (parseHeadless) and dx8wrapper then shrinks this
-			// window to the headless resolution - it only has to be born windowed. And since
-			// nothing is ever drawn into it, it is never shown either: a batch of matches used to
-			// throw a hundred little windows on the desktop and steal the focus off whatever the
-			// machine was really doing.
-			if (strcasecmp(token,"-headless")==0)
-			{
-				ApplicationIsWindowed=true;
-				ApplicationIsHeadless=true;
-			}
 			token = nextParam(NULL, "\" ");
 		}
 
@@ -1592,6 +1597,15 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		{
 			DEBUG_LOG(("command line: more than %d arguments, everything from '%s' onward was "
 				"dropped\n", MAXIMUM_ARGUMENTS - 1, token));
+		}
+
+		// The window style is settled by CreateWindow below, before the engine (StartUp_WindowMode, as
+		// PosixMain settles it).  -hiddenwindow and -offscreen are SDL's alone.
+		{
+			const StartUpWindow window = StartUp_WindowMode( argc, argv );
+			ApplicationIsWindowed = window.windowed;
+			ApplicationIsBorderless = window.borderless;
+			ApplicationIsHeadless = window.headless;
 		}
 
 		if (argc>2 && strcmp(argv[1],"-DX")==0) {
@@ -1666,28 +1680,15 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		// BGC - initialize COM
 	//	OleInitialize(NULL);
 
-		// start the log
-		DEBUG_INIT(DEBUG_FLAGS_DEFAULT);
-		DEBUG_ASSERTCRASH( GameSpeed_readsBeforeMain() == 0, ( "%d reads of the game speed before main: a dynamic initialiser caches it, the first from %p (exe base %p, the map file names it)",
-			GameSpeed_readsBeforeMain(), GameSpeed_firstReaderBeforeMain(), (void *)GetModuleHandle( NULL ) ) );
-		initMemoryManager();
+		// the log, the memory manager and the version
+		StartUp_Begin();
 		pinToLargestL3();
-
- 
-		// Set up version info
-		TheVersion = NEW Version;
-		TheVersion->setVersion(VERSION_MAJOR, VERSION_MINOR, VERSION_BUILDNUM, VERSION_LOCALBUILDNUM,
-			AsciiString(VERSION_BUILDUSER), AsciiString(VERSION_BUILDLOC),
-			AsciiString(__TIME__), AsciiString(__DATE__));
 
 #ifdef DO_COPY_PROTECTION
 		if (!CopyProtect::isLauncherRunning())
 		{
 			DEBUG_LOG(("Launcher is not running - about to bail\n"));
-			delete TheVersion;
-			TheVersion = NULL;
-			shutdownMemoryManager();
-			DEBUG_SHUTDOWN();
+			StartUp_End();
 			return 0;
 		}
 #endif
@@ -1696,10 +1697,7 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		//Create a mutex with a unique name to Generals in order to determine if
 		//our app is already running.
 		//WARNING: DO NOT use this number for any other application except Generals.
-		/* -multiInstance lets a second copy start.  One copy at a time is right for a player and
-			 wrong for a test: a network game needs two machines, and on this one that means two
-			 processes, each bound to its own address out of 127.0.0.0/8. */
-		const Bool oneCopyIsEnough = (findEarlyCommandLineOption( L"-multiInstance" ) == NULL);
+		const Bool oneCopyIsEnough = StartUp_OneCopyIsEnough();
 
 		GeneralsMutex = CreateMutex(NULL, FALSE, GENERALS_GUID);
 		if (oneCopyIsEnough && GetLastError() == ERROR_ALREADY_EXISTS)
@@ -1717,10 +1715,7 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 			}
 
 			DEBUG_LOG(("Generals is already running...Bail!\n"));
-			delete TheVersion;
-			TheVersion = NULL;
-			shutdownMemoryManager();
-			DEBUG_SHUTDOWN();
+			StartUp_End();
 			return 0;
 		}
 		DEBUG_LOG(("Create GeneralsMutex okay.\n"));
@@ -1729,10 +1724,7 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		if (!CopyProtect::notifyLauncher())
 		{
 			DEBUG_LOG(("Could not talk to the launcher - about to bail\n"));
-			delete TheVersion;
-			TheVersion = NULL;
-			shutdownMemoryManager();
-			DEBUG_SHUTDOWN();
+			StartUp_End();
 			return 0;
 		}
 #endif
@@ -1757,19 +1749,7 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		CopyProtect::shutdown();
 #endif
 
-		delete TheVersion;
-		TheVersion = NULL;
-
-	#ifdef MEMORYPOOL_DEBUG
-		TheMemoryPoolFactory->debugMemoryReport(REPORT_POOLINFO | REPORT_POOL_OVERFLOW | REPORT_SIMPLE_LEAKS, 0, 0);
-	#endif
-	#if defined(_DEBUG) || defined(_INTERNAL)
-		TheMemoryPoolFactory->memoryPoolUsageReport("AAAMemStats");
-	#endif
-
-		// close the log
-		shutdownMemoryManager();
-		DEBUG_SHUTDOWN();
+		StartUp_End();
 
 		// Under -nodevice, W3DDisplay::init returned early before bringing up D3D/WW3D subsystems,
 		// so CRT static destructors can deadlock after DEBUG_SHUTDOWN(). Leave cleanly here.
@@ -1782,34 +1762,12 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		// BGC - shut down COM
 	//	OleUninitialize();
 	}
-	/* Whatever escaped the engine used to end in an empty catch here, and WinMain returned as if the
-		 player had quit.  The CRT then ran the static destructors while WW3D's threads were still
-		 running: the thread list was destroyed first, and the mouse or texture loader thread faulted
-		 taking itself off it (Except.cpp, Unregister_Thread_ID), which is all a player's report ever
-		 showed.  Name what was thrown, and leave through ReleaseCrash's _exit so no destructor runs. */
-	catch (const INIException &e)
-	{
-		RELEASE_CRASH((e.mFailureMessage ? e.mFailureMessage : "Uncaught INI exception in WinMain"));
-	}
-	catch (ErrorCode ec)
-	{
-		if (ec == ERROR_OUT_OF_MEMORY)
-		{
-			ReleaseCrashOutOfMemory("WinMain");
-		}
-		char why[ 64 ];
-		snprintf( why, sizeof(why), "Uncaught ErrorCode 0x%08x in WinMain", (UnsignedInt)ec );
-		RELEASE_CRASH((why));
-	}
 	catch (...)
 	{
-		RELEASE_CRASH(("Uncaught exception in WinMain"));
+		StartUp_CrashOnEscape( "WinMain" );
 	}
 
-	TheUnicodeStringCriticalSection = NULL;
-	TheDmaCriticalSection = NULL;
-	TheMemoryPoolCriticalSection = NULL;
-	TheDebugLogCriticalSection = NULL;	// critSec5 is a static: gone after this return, while exit can still log
+	StartUp_ClearCriticalSections();
 
 	return 0;
 

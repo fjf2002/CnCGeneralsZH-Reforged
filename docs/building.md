@@ -20,10 +20,12 @@ stripped, configures, builds, and copies the executable, the five FFmpeg DLLs an
 (`Data/INI`, `Data/Cursors`, the translations and the rest) into `GeneralsMD/Run/`. Start the game
 there: `GeneralsMD\Run\generals.exe`.
 
-The game files are your own Zero Hour's, and the exe finds them by itself (`installfallback.h`): in
-every Steam library, the folder Zero Hour registered (retail, First Decade, the EA app), and the EA,
-Origin and GOG folders under Program Files. Anything else: `-root "<Zero Hour folder>"`. Every file
-`GeneralsMD/Run/` has wins over the install's, and nothing is written into the install.
+The game files are your own Zero Hour's, and the exe finds them as the Mac and Linux versions do
+(`Main/InstallRoot.h`): in every Steam library, the folder Zero Hour registered (retail, First Decade,
+the EA app), and the EA, Origin and GOG folders under Program Files. Found nowhere, it asks for the
+folder once and remembers it in the registry (`HKEY_CURRENT_USER`). `-root "<Zero Hour folder>"` names
+it outright. Every file `GeneralsMD/Run/` has wins over the install's (`installfallback.h`), and nothing
+is written into the install.
 
 **Prerequisites:**
 - Visual Studio 2022 with the **Desktop development with C++** workload (includes ATL, which `PreRTS.h` needs; Build Tools installs need `Microsoft.VisualStudio.Component.VC.ATL`).

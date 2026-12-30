@@ -1494,6 +1494,17 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 endif()
 
 # ===========================================================================
+# installroot - where the player's Zero Hour is (P1 step 4), for both entry points
+# ===========================================================================
+# Main/InstallRoot.cpp: plain logic over the file system, Registry.ini and on Windows the registry, no
+# engine state, so a library of its own that test_install_root links alone.
+add_library(installroot STATIC ${CMAKE_CURRENT_SOURCE_DIR}/Main/InstallRoot.cpp)
+target_include_directories(installroot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Main
+  PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngine/Include)
+set_target_properties(installroot PROPERTIES CXX_STANDARD 17)
+target_link_libraries(installroot PUBLIC wwlib)
+
+# ===========================================================================
 # PosixDevice - the POSIX platform layer beside Win32Device (C1), a file at a time
 # ===========================================================================
 # The Win32Device classes' POSIX counterparts, for macOS and Linux alike; what only macOS has goes
@@ -1504,14 +1515,6 @@ if(ZH_PLATFORM_POSIX)
   # PosixDevice/Render is the Direct3D 9-shaped device (decision 7), a library of its own below: WW3D2
   # links it the way it links d3d9.lib on Windows, and posixdevice needs none of it.
   list(FILTER POSIXDEVICE_SOURCES EXCLUDE REGEX "/PosixDevice/Render/")
-  # PosixDevice/Install is where the player's Zero Hour is (P1 step 4): plain logic over the file system
-  # and Registry.ini, no engine state, so a library of its own that test_install_root links alone.
-  list(FILTER POSIXDEVICE_SOURCES EXCLUDE REGEX "/PosixDevice/Install/")
-  add_library(installroot STATIC ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/PosixDevice/Install/PosixInstallRoot.cpp)
-  target_include_directories(installroot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Include
-    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngine/Include)
-  set_target_properties(installroot PROPERTIES CXX_STANDARD 17)
-  target_link_libraries(installroot PUBLIC wwlib)
   # The BIG archive reader is Win32Device's own, built here as it is (C1 (f)): it has no Win32 in it but
   # ntohl and one message box, both behind #if, and one copy keeps the mount order - which archive wins
   # which path, and so the INI CRC - the same on every platform.
@@ -2098,6 +2101,7 @@ target_link_libraries(gameenginedevice PUBLIC gameengine ww3d2 milesaudio binkvi
 
 # ---- generals.exe ---------------------------------------------------------
 add_executable(generals WIN32 ${CMAKE_CURRENT_SOURCE_DIR}/Main/WinMain.cpp
+                             ${CMAKE_CURRENT_SOURCE_DIR}/Main/StartUp.cpp
                              ${CMAKE_CURRENT_SOURCE_DIR}/Main/RTS.RC)
 target_include_directories(generals PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Main ${GENERATED})
 # A .map turns the "fault offset" in the Windows Application Error event into a
@@ -2107,7 +2111,7 @@ target_link_options(generals PRIVATE /MAP)
 # address.  An eight-player Merciless match on Twilight Flame was already at 978MB of it.  The
 # ceiling it was working against does not exist in this build.
 set_target_properties(generals PROPERTIES CXX_STANDARD 17)
-target_link_libraries(generals PRIVATE gameenginedevice
+target_link_libraries(generals PRIVATE gameenginedevice installroot
   winmm dsound wsock32 ole32 oleaut32 uuid shell32)
 # The game reads its data relative to the working directory, Run/, which holds the fork's own files;
 # what Run/ does not have comes from the player's Zero Hour install (installfallback.h).
@@ -2304,7 +2308,8 @@ if(ZH_PLATFORM_POSIX)
     target_compile_definitions(sdldevice PRIVATE ZH_WINDOW_ICON)
   endif()
 
-  add_executable(generals ${CMAKE_CURRENT_SOURCE_DIR}/Main/PosixMain.cpp)
+  add_executable(generals ${CMAKE_CURRENT_SOURCE_DIR}/Main/PosixMain.cpp
+                          ${CMAKE_CURRENT_SOURCE_DIR}/Main/StartUp.cpp)
   target_include_directories(generals PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Main ${GENERATED})
   set_target_properties(generals PROPERTIES CXX_STANDARD 17)
   target_link_libraries(generals PRIVATE sdldevice installroot)
