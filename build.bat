@@ -13,7 +13,7 @@ rem   build.bat clean              delete the build tree and configure from scra
 rem
 rem Nothing to edit before the first run: it finds cmake itself, fetches the third-party
 rem sources EA stripped and the fork's own art, builds, and copies the exe and everything
-rem beside it into GeneralsMD\Run. What it cannot fetch is the game: GeneralsMD\Run\generals.exe -rk7
+rem beside it into GeneralsMD\Run. What it cannot fetch is the game: GeneralsMD\Run\generals.exe
 rem reads it from your own Zero Hour install, which it finds by itself (Steam, the EA app, retail), or
 rem from the folder -root "<folder>" names. Its own files win over the install's, and it writes none there.
 rem
@@ -150,7 +150,7 @@ if defined RUNTESTS (
     )
 )
 
-echo [build] done. Start %ROOT%GeneralsMD\Run\generals.exe -rk7 ^(it finds your Zero Hour install; -root "folder" names one^).
+echo [build] done. Start %ROOT%GeneralsMD\Run\generals.exe ^(it finds your Zero Hour install; -root "folder" names one^).
 if defined PAUSE_AT_END pause
 endlocal
 exit /b 0

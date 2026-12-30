@@ -18,8 +18,7 @@ All four build scripts take the same arguments. The codebase is 64-bit only (`-A
 Double-click `build.bat` (or run it from a terminal). On a fresh clone it finds CMake, fetches what EA
 stripped, configures, builds, and copies the executable, the five FFmpeg DLLs and the fork's own data
 (`Data/INI`, `Data/Cursors`, the translations and the rest) into `GeneralsMD/Run/`. Start the game
-there: `GeneralsMD\Run\generals.exe -rk7` (`-rk7` is the switch the launcher passes; without it the game
-asks for the launcher).
+there: `GeneralsMD\Run\generals.exe`.
 
 The game files are your own Zero Hour's, and the exe finds them by itself (`installfallback.h`): in
 every Steam library, the folder Zero Hour registered (retail, First Decade, the EA app), and the EA,
