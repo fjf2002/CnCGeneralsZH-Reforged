@@ -7,7 +7,7 @@
   when a v* tag is pushed and creates the release. This is the Windows half, run on a Windows machine
   after that:
 
-    1. build.bat Release (skipped with -SkipBuild);
+    1. build.bat Release generals, the game alone and none of the tests (skipped with -SkipBuild);
     2. the files the build puts into GeneralsMD\Run, and only those, into a staging folder: generals.exe,
        the FFmpeg, DLSS and runtime DLLs, and the fork's own data from GeneralsMD\Code\Data,
        laid out as the build's post-build step lays it out (CMakeLists.txt, "generals.exe");
@@ -57,9 +57,9 @@ if (-not $NoUpload) {
 
 # --- 1. the build ---
 if (-not $SkipBuild) {
-	Write-Host '[release] building Release'
-	& cmd /c "`"$(Join-Path $Root 'build.bat')`" Release"
-	if ($LASTEXITCODE -ne 0) { Fail 'build.bat Release failed' }
+	Write-Host '[release] building Release generals'
+	& cmd /c "`"$(Join-Path $Root 'build.bat')`" Release generals"
+	if ($LASTEXITCODE -ne 0) { Fail 'build.bat Release generals failed' }
 }
 
 $exe = Join-Path $RunDir 'generals.exe'
