@@ -8,9 +8,8 @@
 #   -NoAddons   leave the art add-ons (rebuilt models, HD textures) out; ZHR_NO_ADDONS=1 does the
 #               same for build.bat, which passes no switch
 #
-# What it cannot get is the game itself: the .big files from a Zero Hour install go next to
-# generals.exe in GeneralsMD\Run, and the base game's in Run\ZH_Generals. The game says so on
-# startup when they are missing.
+# What it cannot get is the game itself: generals.exe in GeneralsMD\Run finds the player's Zero
+# Hour install on its own (Main/InstallRoot.h), and asks for its folder once when it cannot.
 [CmdletBinding()]
 param([switch] $Force, [switch] $NoAddons)
 if ($env:ZHR_NO_ADDONS -eq '1') { $NoAddons = $true }
