@@ -923,6 +923,23 @@ void coverImage( const Image *image, Int x, Int y, Int width, Int height, const 
 	TheDisplay->enableClipping( FALSE );
 }
 
+void fitImage( const Image *image, Int x, Int y, Int width, Int height )
+{
+	if( image == NULL || width <= 0 || height <= 0 )
+		return;
+	if( image->getImageWidth() <= 0 || image->getImageHeight() <= 0 )
+	{
+		TheDisplay->drawImage( image, x, y, x + width, y + height );
+		return;
+	}
+	const Real scale = min( (Real)width / image->getImageWidth(), (Real)height / image->getImageHeight() );
+	const Int drawnWidth = min( width, max( 1, REAL_TO_INT( image->getImageWidth() * scale + 0.5f ) ) );
+	const Int drawnHeight = min( height, max( 1, REAL_TO_INT( image->getImageHeight() * scale + 0.5f ) ) );
+	const Int left = x + ( width - drawnWidth ) / 2;
+	const Int top = y + ( height - drawnHeight ) / 2;
+	TheDisplay->drawImage( image, left, top, left + drawnWidth, top + drawnHeight );
+}
+
 /// the languages that write a decimal comma; every one the game has but English, Arabic and Persian, whose
 /// strings keep the Latin digits and their point
 static Bool decimalComma( Int language )
