@@ -1644,8 +1644,21 @@ Image *getMapPreviewImage( AsciiString mapName )
 			image->setUV(&uv);
 			image->setTextureHeight(128);
 			image->setTextureWidth(128);
+			// UIStyle::coverImage draws nothing of an image without a size. A shipped preview is the map's
+			// playable area squeezed into its 128 square (WorldBuilder samples across and down apart), so
+			// its size is the map's own shape: whatever draws it by its size draws it unsqueezed. A
+			// generated map's is the map at its own scale, black past its short side, square as it is.
 			ICoord2D size = { 128, 128 };
-			image->setImageSize(&size);		// UIStyle::coverImage draws nothing of an image without one
+			const MapMetaData *md = isGeneratedMapPath(mapName) || TheMapCache == NULL ? NULL : TheMapCache->findMap(mapName);
+			if (md && md->m_extent.width() > 0.0f && md->m_extent.height() > 0.0f)
+			{
+				const Real across = md->m_extent.width(), down = md->m_extent.height();
+				if (across >= down)
+					size.y = max(1, REAL_TO_INT(128.0f * down / across + 0.5f));
+				else
+					size.x = max(1, REAL_TO_INT(128.0f * across / down + 0.5f));
+			}
+			image->setImageSize(&size);
 			TheMappedImageCollection->addImage(image);
 		}
 		else
