@@ -472,6 +472,8 @@ On Windows, when the game cannot find your Zero Hour folder, it now asks you for
 
 Press G and click a building, and your units now guard that spot. A click on one of your own buildings used to send aircraft in to land or do nothing at all, and a click on an enemy's turned into an attack, so helicopters and jets could not be posted over your base. Over your own buildings the pointer also shows the guard sign now, where it showed the hand for selecting.
 
+On a sharp screen such as a Retina Mac's 2560x1600, three small things kept the size they have at 1080 lines or less. The control group number over a unit was 10 points at every resolution; it now grows as the rest of the interface's lettering does, to 20 points at 1600 lines, and still stands clear of the health bar. The ammo and passenger chips under a health bar grew only in whole steps, 1080's size up to 1440 and double at 4K, so at 1600 they were a third smaller than the screen around them; they now grow with the screen, a missile 6 by 12 pixels at 1600 where it was 4 by 8. The load bar on the title screen grew only in height while its segments and its rim stayed as thin as on an 800x600 screen; it now keeps its shape at any resolution.
+
 ## The fog keeps its secrets
 
 An enemy building you had never seen gave itself away. The grass, trees and props under it vanished the moment it went up, so a bare patch the size of a Barracks in the fog told you where to send the Aurora. The ground now stays as it was until you see the building yourself. The other way round leaked too: a building you had scouted keeps standing in the fog as you last saw it, but when it was sold or destroyed out of your sight its shadow went at once. The picture now keeps its own shadow until you go back and look.
