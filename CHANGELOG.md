@@ -470,6 +470,8 @@ The game now starts at the main menu, without the EA logo and the intro movie: S
 
 On Windows, when the game cannot find your Zero Hour folder, it now asks you for it once and remembers your answer, as the Mac and Linux versions do. It used to stop with a message about missing files. It also looks for the original Generals in a "Command and Conquer Generals" folder beside Zero Hour, and on Mac and Linux, a game started from inside your Zero Hour folder now always uses that folder.
 
+Press G and click a building, and your units now guard that spot. A click on one of your own buildings used to send aircraft in to land or do nothing at all, and a click on an enemy's turned into an attack, so helicopters and jets could not be posted over your base. Over your own buildings the pointer also shows the guard sign now, where it showed the hand for selecting.
+
 ## The fog keeps its secrets
 
 An enemy building you had never seen gave itself away. The grass, trees and props under it vanished the moment it went up, so a bare patch the size of a Barracks in the fog told you where to send the Aurora. The ground now stays as it was until you see the building yourself. The other way round leaked too: a building you had scouted keeps standing in the fog as you last saw it, but when it was sold or destroyed out of your sight its shadow went at once. The picture now keeps its own shadow until you go back and look.
