@@ -31,3 +31,6 @@ build64/
 
 # JetBrains IDE settings
 .idea/
+
+# release-windows.ps1 output
+/ZeroHourReforged-*-Windows-*.zip

@@ -2141,10 +2141,6 @@ target_link_libraries(generals PRIVATE gameenginedevice
 add_custom_command(TARGET generals POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           $<TARGET_FILE:generals> ${CMAKE_CURRENT_SOURCE_DIR}/../Run/
-  # The PDB has to sit next to the exe: SymInitialize searches the exe's directory,
-  # and without it the crash log's stack is addresses with no names.
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different
-          $<TARGET_PDB_FILE:generals> ${CMAKE_CURRENT_SOURCE_DIR}/../Run/
   # The fork's INI files: the key bindings and their labels, and the detonation
   # light loaded after EA's FXList.ini.  Run/ is gitignored, so these used to be
   # hand-made files that silently went stale - the tracked copies under Code/Data

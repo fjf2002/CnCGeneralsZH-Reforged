@@ -1,0 +1,68 @@
+# Builds the Windows x64 game with MSVC on every push to fjf-main, so a change made and tested on macOS
+# or Linux that breaks the Windows build fails here the same day. The build and ctest, without the sound,
+# video and GPU tests and without the replay CRCs, which need game data and a desktop session
+# (windows-ci.ps1 on a real machine does those). The art add-ons are left out (ZHR_NO_ADDONS), the build does not need
+# them. GeneralsMD\Run, the exe and everything beside it, is kept as an artifact for 14 days.
+
+name: Windows build
+
+on:
+  push:
+    branches: [fjf-main]
+    paths:
+      - 'GeneralsMD/Code/**'
+      - 'build.bat'
+      - '.github/workflows/windows-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  x64:
+    name: Windows x64
+    # Pinned: build.bat asks for the "Visual Studio 17 2022" generator, which a newer image may not carry.
+    runs-on: windows-2022
+    timeout-minutes: 180
+    env:
+      ZHR_NO_ADDONS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      # The downloads, before build.bat, which then finds them in place. A dropped connection (zlib.net
+      # once ended a run at its first file) is tried again, twice, from an empty download folder, since
+      # vendor.ps1 takes a file already there as fetched and an interrupted one would stay. A download
+      # that stalls is given up by curl; the step's own limit is there in case anything else hangs, so a
+      # stuck fetch ends the run in minutes rather than at the job's 3 hours.
+      - name: Fetch the third-party sources
+        timeout-minutes: 20
+        shell: powershell
+        run: |
+          for ($try = 1; $try -le 3; $try++) {
+            try { & ./GeneralsMD/Code/Tools/vendor.ps1; exit 0 }
+            catch { Write-Host "vendor.ps1 failed (attempt $try of 3): $_" }
+            Remove-Item -Recurse -Force (Join-Path $env:TEMP 'zhr-vendor') -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 30
+          }
+          exit 1
+      - name: Build Release
+        shell: cmd
+        run: call build.bat Release
+      - name: Keep the game folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: generals-windows-x64
+          path: GeneralsMD/Run/
+          retention-days: 14
+          if-no-files-found: error
+      # After the upload, so a failing test still leaves the game to download. windows-ci.ps1's list in
+      # session 0: no sound card (Miles, Bink) and no Direct3D device (the GPU tests) on a hosted runner.
+      # The tests that read game data skip without ZH_GAME_DATA.
+      - name: ctest
+        shell: pwsh
+        run: |
+          $exclude = 'test_milesaudiomanager|miles_smoke|test_miles_miniaudio|test_binkvideo|bink_smoke|dx9_smoke|dx9_smoke_msaa|test_dx11device'
+          ctest --test-dir build64 -C Release -j $env:NUMBER_OF_PROCESSORS --timeout 900 --output-on-failure -E $exclude
