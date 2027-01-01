@@ -8,9 +8,8 @@
 #   -NoAddons   leave the art add-ons (rebuilt models, HD textures) out; ZHR_NO_ADDONS=1 does the
 #               same for build.bat, which passes no switch
 #
-# What it cannot get is the game itself: the .big files from a Zero Hour install go next to
-# generals.exe in GeneralsMD\Run, and the base game's in Run\ZH_Generals. The game says so on
-# startup when they are missing.
+# What it cannot get is the game itself: generals.exe in GeneralsMD\Run finds the player's Zero
+# Hour install on its own (Main/InstallRoot.h), and asks for its folder once when it cannot.
 [CmdletBinding()]
 param([switch] $Force, [switch] $NoAddons)
 if ($env:ZHR_NO_ADDONS -eq '1') { $NoAddons = $true }
@@ -25,11 +24,32 @@ $work = Join-Path $env:TEMP 'zhr-vendor'
 
 function Step($message) { Write-Host "[vendor] $message" }
 
+# Windows' own tar (bsdtar, since 10 1803), named by its path: with Git's folders on the PATH, as on
+# GitHub's runners, plain "tar" can be GNU tar, which takes C:\... for host:file and waits on a remote
+# connection (a CI fetch hung 20 minutes unpacking mbedTLS), and which cannot read the zips at all.
+$windowsTar = Join-Path $env:SystemRoot 'System32\tar.exe'
+
 function Get-File($url, $destination) {
   if (Test-Path $destination) { return $destination }
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
   Step "downloading $(Split-Path -Leaf $destination)"
-  Invoke-WebRequest -Uri $url -OutFile $destination -UseBasicParsing
+  # Into a .part file renamed when complete: a file at $destination is taken as fetched, so an
+  # interrupted download must never be left there. curl.exe (in Windows since 10 1803) gives up on a
+  # connection that stalls; Invoke-WebRequest waits on one forever, which held a CI run for 3 hours.
+  $partial = "$destination.part"
+  Remove-Item -Force $partial -ErrorAction SilentlyContinue
+  $curl = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($curl) {
+    & $curl.Source -fsSL --connect-timeout 30 --speed-limit 1024 --speed-time 60 --retry 3 -o $partial $url
+    if ($LASTEXITCODE -ne 0) {
+      Remove-Item -Force $partial -ErrorAction SilentlyContinue
+      throw "downloading $url failed (curl exit code $LASTEXITCODE)"
+    }
+  } else {
+    try { Invoke-WebRequest -Uri $url -OutFile $partial -UseBasicParsing -TimeoutSec 600 }
+    catch { Remove-Item -Force $partial -ErrorAction SilentlyContinue; throw }
+  }
+  Move-Item -Force $partial $destination
   return $destination
 }
 
@@ -41,7 +61,7 @@ function Expand-Source($archive, $name) {
   New-Item -ItemType Directory -Force -Path $target | Out-Null
   Step "unpacking $name"
   if ($archive -match '\.tar\.(gz|bz2)$') {
-    tar -xf $archive -C $target
+    & $windowsTar -xf $archive -C $target
   } else {
     Expand-Archive -Path $archive -DestinationPath $target -Force
   }
@@ -65,7 +85,9 @@ function Get-TopLevel($folder, [string[]] $extensions) {
 function Install-Zlib {
   $destination = Join-Path $libraries 'Source\Compression\ZLib'
   if ((Test-Path (Join-Path $destination 'deflate.c')) -and -not $Force) { return }
-  $archive = Get-File 'https://zlib.net/fossils/zlib-1.1.4.tar.gz' (Join-Path $work 'zlib-1.1.4.tar.gz')
+  # From zlib's own repository: the same sources as zlib.net/fossils/zlib-1.1.4.tar.gz, file for
+  # file, and zlib.net cut off or stalled the CI runners' downloads.
+  $archive = Get-File 'https://github.com/madler/zlib/archive/refs/tags/v1.1.4.zip' (Join-Path $work 'zlib-1.1.4.zip')
   $source = Expand-Source $archive 'zlib'
   Copy-Files (Get-TopLevel $source @('.c', '.h') | Where-Object { $_.Name -ne 'maketree.c' }) $destination
   Step "zlib 1.1.4 -> Libraries\Source\Compression\ZLib"
@@ -156,21 +178,18 @@ function Install-Miniaudio {
 }
 
 # --- mbedTLS 3.6.7 (Apache-2.0), the long-term-support line: the TLS under the online service's lobby
-# connection (GameNetwork\Online), the same pin as vendor.sh. The tarball is checked against the sha256
-# the release publishes beside it. Only include\, library\ and the licence are copied; CMakeLists.txt
-# compiles library\*.c itself, so upstream's build, programs and tests stay out.
+# connection (GameNetwork\Online), the same version as vendor.sh. Not the release's .tar.bz2 that
+# vendor.sh checks against its published sha256: Windows' tar has no bzip2 of its own and hung on it
+# (20 minutes, twice, on GitHub's runners). The source zip of the commit the tag mbedtls-3.6.7 names
+# instead, pinned by that commit like the other GitHub sources here; its include\, library\ and
+# LICENSE are the tarball's, file for file. Only those are copied; CMakeLists.txt compiles
+# library\*.c itself, so upstream's build, programs and tests stay out.
 function Install-Mbedtls {
   $destination = Join-Path $libraries 'Source\mbedtls'
   $versionHeader = Join-Path $destination 'include\mbedtls\build_info.h'
   if ((Test-Path $versionHeader) -and -not $Force -and
       (Select-String -LiteralPath $versionHeader -Pattern 'MBEDTLS_VERSION_STRING         "3.6.7"' -SimpleMatch -Quiet)) { return }
-  $sha = 'A7E8BCBEC0E6F761B4AF24F25677626B35F762F68EEF79C08677A363212D11F6'
-  $archive = Get-File 'https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2' (Join-Path $work 'mbedtls-3.6.7.tar.bz2')
-  $hash = (Get-FileHash $archive -Algorithm SHA256).Hash
-  if ($hash -ne $sha) {
-    Remove-Item $archive -ErrorAction SilentlyContinue
-    throw "mbedtls-3.6.7.tar.bz2 downloaded with hash $hash, and the release was published as $sha"
-  }
+  $archive = Get-File 'https://github.com/Mbed-TLS/mbedtls/archive/068ff080b369adfac81509f9b57b2afabaf82dc5.zip' (Join-Path $work 'mbedtls-3.6.7.zip')
   $source = Expand-Source $archive 'mbedtls'
   # folder by folder, so the committed .gitignore stays
   foreach ($name in @('include', 'library')) {
@@ -201,7 +220,7 @@ function Install-Ngx {
   if (Test-Path $target) { Remove-Item -Recurse -Force $target }
   New-Item -ItemType Directory -Force -Path $target | Out-Null
   Step 'unpacking the NGX SDK'
-  tar -xf $archive -C $target external/ngx-sdk bin/x64/nvngx_dlss.dll bin/x64/nvngx_dlss.license.txt
+  & $windowsTar -xf $archive -C $target external/ngx-sdk bin/x64/nvngx_dlss.dll bin/x64/nvngx_dlss.license.txt
   # folder by folder, so the committed .gitignore stays
   foreach ($name in @('include', 'lib')) {
     $folder = Join-Path $destination $name
